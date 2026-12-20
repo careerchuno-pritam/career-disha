@@ -1,0 +1,54 @@
+actuary|Commerce and Finance|60|100|60|100
+agriculture-scientist|Agriculture|80|80|100|60
+ai-ml-engineer|Technology|60|80|100|100
+animator-vfx|Design|100|80|60|60
+architect|Design|80|80|80|80
+biotechnologist|Science|80|80|100|60
+chartered-accountant|Commerce and Finance|60|80|100|100
+chef-hospitality|Hospitality|100|80|80|60
+civil-engineer|Engineering|60|80|100|60
+civil-servant-ias|Law and Governance|80|60|100|60
+clinical-psychologist|Healthcare|95|85|95|75
+company-secretary|Commerce and Finance|60|80|80|80
+cybersecurity-analyst|Technology|60|60|100|80
+data-scientist|Technology|60|80|100|100
+dentist|Healthcare|60|80|80|80
+digital-marketer|Business|100|80|80|60
+doctor-mbbs|Healthcare|80|80|100|100
+economist|Commerce and Finance|80|80|100|80
+educational-technologist|Education|80|80|100|80
+electrical-electronics-engineer|Engineering|60|80|100|80
+entrepreneur|Business|90|85|85|90
+environmental-scientist|Science|100|80|100|60
+fashion-designer|Design|100|80|60|60
+film-maker|Media and Arts|100|80|60|60
+game-developer|Technology|100|80|80|80
+graphic-designer|Design|100|80|60|60
+hr-manager|Business|80|80|80|60
+interior-designer|Design|100|80|80|60
+investment-banker|Commerce and Finance|60|80|60|100
+journalist|Media and Arts|100|80|100|40
+lawyer|Law and Governance|80|80|100|80
+management-consultant|Business|60|80|60|100
+marketing-manager|Business|80|80|80|80
+mechanical-engineer|Engineering|60|80|80|80
+musician-artist|Media and Arts|100|100|60|40
+nurse|Healthcare|80|80|100|60
+pharmacist|Healthcare|60|80|80|80
+physiotherapist|Healthcare|80|80|80|60
+pilot|Hospitality|100|80|60|100
+police-defence-officer|Law and Governance|80|80|100|60
+product-manager|Technology|80|80|80|100
+renewable-energy-engineer|Engineering|80|60|100|80
+research-scientist|Science|100|100|100|60
+robotics-engineer|Engineering|100|80|80|80
+social-worker|Public Service|100|80|100|40
+software-engineer|Technology|85|95|80|95
+space-scientist|Science|100|80|100|80
+sports-professional|Sports|100|100|80|60
+supply-chain-manager|Business|60|80|100|80
+teacher-professor|Education|80|80|100|60
+translator-linguist|Media and Arts|100|80|80|40
+urban-planner|Design|80|80|100|60
+ux-ui-designer|Design|100|80|80|80
+veterinarian|Healthcare|100|80|80|60
