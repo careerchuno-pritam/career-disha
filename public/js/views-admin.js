@@ -2,21 +2,22 @@
 // people and hides the rest, so nothing here can reveal an individual.
 import { t, errorMessage, LANGS, nf } from './i18n.js';
 import { store, analytics, adminCareers, updateCareerWeights, adminTranslations, upsertTranslation, setLanguageStatus,
-  createSchoolCode, listSchoolCodes, revokeSchoolCode, listDeletionRequests, executeDeletion, listAudit, sb } from './api.js';
+  createSchoolCode, listSchoolCodes, revokeSchoolCode, listAudit } from './api.js';
 import { h, raw, mount, $, $$, toast, barChart, donutChart, lineChart, PALETTE, DIM_COLOR, countUp } from './ui.js';
 import { DIMS } from './engine.js';
 import { dimLabel, careerTitle, categoryLabel, stageLabel, fmtDate } from './views-common.js';
 
-const TABS = ['analytics', 'careers', 'translations', 'codes', 'deletions', 'audit'];
+const TABS = ['analytics', 'careers', 'translations', 'codes', 'audit'];
 const err = (e) => toast(errorMessage(e), 'error');
 
 export async function admin({ root, query }) {
+  if (!store.admin) return mount(root, h`<div class="view narrow section center"><h1>${t('err.noaccess_title')}</h1><p>${t('err.not_allowed')}</p><a class="btn" href="#/">${t('nav.home')}</a></div>`);
   let tab = TABS.includes(query.get('tab')) ? query.get('tab') : 'analytics';
   const draw = async () => {
     mount(root, h`<div class="view wrap section"><h1 style="font-size:1.6rem">${t('admin.title')}</h1>
       <div class="tabs" role="tablist">${TABS.map((x) => h`<button role="tab" aria-selected="${x === tab}" data-t="${x}">${t(`admin.tab.${x}`)}</button>`)}</div><div id="pane"><div class="loader"><div class="spin"></div></div></div></div>`);
     $$('[data-t]', root).forEach((b) => { b.onclick = () => { tab = b.dataset.t; draw(); }; });
-    try { await PANES[tab]($('#pane')); } catch (e) { $('#pane').innerHTML = h`<div class="note bad">${errorMessage(e)}</div>`.toString(); }
+    try { await PANES[tab]($('#pane')); } catch (e) { $('#pane').innerHTML = h`<div class="note bad">${e.status === 401 ? t('err.not_allowed') : errorMessage(e)}</div>`.toString(); }
   };
   await draw();
 }
@@ -66,7 +67,7 @@ async function analyticsPane(pane) {
     <div class="field" style="margin:0"><label for="f1">${t('admin.from')}</label><input id="f1" type="date" value="${f.from || ''}"></div>
     <div class="field" style="margin:0"><label for="f2">${t('admin.to')}</label><input id="f2" type="date" value="${f.to || ''}"></div>
     <div class="field" style="margin:0"><label for="f3">${t('assess.stage_q')}</label><select id="f3"><option value="">${t('common.all')}</option>${store.stages.map((s) => h`<option value="${s.code}" ${f.stage === s.code ? raw('selected') : ''}>${stageLabel(s.code)}</option>`)}</select></div>
-    <div class="field" style="margin:0"><label for="f4">${t('auth.role')}</label><select id="f4"><option value="">${t('common.all')}</option>${['student', 'teacher', 'mentor', 'counsellor'].map((r) => h`<option value="${r}" ${f.role === r ? raw('selected') : ''}>${t(`role.${r}`)}</option>`)}</select></div>
+    <div class="field" style="margin:0"><label for="f4">${t('admin.role')}</label><select id="f4"><option value="">${t('common.all')}</option>${['student', 'teacher', 'mentor', 'counsellor'].map((r) => h`<option value="${r}" ${f.role === r ? raw('selected') : ''}>${t(`role.${r}`)}</option>`)}</select></div>
     <div class="field" style="margin:0"><label for="f5">${t('lang.choose')}</label><select id="f5"><option value="">${t('common.all')}</option>${LANGS.map((l) => h`<option value="${l.code}" ${f.lang === l.code ? raw('selected') : ''}>${l.name}</option>`)}</select></div>
     <div class="field" style="margin:0"><label for="f6">${t('careers.category')}</label><select id="f6"><option value="">${t('common.all')}</option>${[...new Set(store.careers.map((x) => x.category))].sort().map((c) => h`<option value="${c}" ${f.category === c ? raw('selected') : ''}>${categoryLabel(c)}</option>`)}</select></div>
     <button class="btn">${t('admin.apply')}</button></form><div id="out"><div class="loader"><div class="spin"></div></div></div>`.toString();
@@ -134,29 +135,16 @@ async function codesPane(pane) {
       <div class="field" style="margin:0"><label for="cd">${t('admin.code_days')}</label><input id="cd" type="number" min="1" max="365" value="90"></div><button class="btn">${t('admin.code_create')}</button></form>
       <div id="newcode"></div>
       <div class="tablewrap card" style="margin-top:14px"><table><thead><tr><th>${t('admin.code_label')}</th><th>${t('admin.uses')}</th><th>${t('admin.expires')}</th><th></th></tr></thead><tbody>
-      ${list.map((c) => h`<tr><td>${c.label}</td><td>${c.uses}/${c.max_uses}</td><td>${fmtDate(c.expires_at)}</td><td>${c.revoked ? t('admin.revoked') : h`<button class="btn sm ghost" data-r="${c.id}">${t('share.revoke')}</button>`}</td></tr>`)}</tbody></table></div>`.toString();
+      ${list.map((c) => h`<tr><td>${c.label}</td><td>${c.uses}/${c.max_uses}</td><td>${fmtDate(c.expires_at)}</td><td>${c.revoked ? t('admin.revoked') : h`<button class="btn sm ghost" data-r="${c.id}">${t('admin.revoke')}</button>`}</td></tr>`)}</tbody></table></div>`.toString();
     $('#cf').onsubmit = async (e) => {
       e.preventDefault();
       try {
         const res = await createSchoolCode($('#cl1').value.trim(), Number($('#cm').value), Number($('#cd').value));
-        const code = typeof res === 'string' ? res : (res?.code || res?.p_code || JSON.stringify(res));
+        const code = res;
         $('#newcode').innerHTML = h`<div class="note warn" style="margin-top:12px">${t('admin.code_once')} <b style="font-size:1.2rem;letter-spacing:.08em">${code}</b></div>`.toString();
       } catch (er) { err(er); }
     };
     $$('[data-r]', pane).forEach((b) => { b.onclick = async () => { try { await revokeSchoolCode(b.dataset.r); draw(); } catch (e) { err(e); } }; });
-  };
-  await draw();
-}
-
-// ----------------------------------------------------------------- deletion requests
-async function deletionsPane(pane) {
-  const draw = async () => {
-    const list = await listDeletionRequests();
-    pane.innerHTML = h`<p class="note small">${t('admin.deletions_note', { days: store.settings.deletion_grace_days })}</p><div class="tablewrap card" style="margin-top:12px"><table>
-      <thead><tr><th>${t('delete.due')}</th><th>${t('admin.requested')}</th><th>${t('admin.status')}</th><th></th></tr></thead><tbody>
-      ${list.map((r) => h`<tr><td>${fmtDate(r.due_by)}</td><td>${fmtDate(r.requested_at)}</td><td>${t(`delete.status.${r.status}`)}</td>
-        <td>${r.status === 'pending' ? h`<button class="btn sm danger" data-x="${r.id}">${t('admin.execute')}</button>` : ''}</td></tr>`)}</tbody></table></div>`.toString();
-    $$('[data-x]', pane).forEach((b) => { b.onclick = async () => { if (!confirm(t('admin.execute_confirm'))) return; try { await executeDeletion(b.dataset.x); toast(t('toast.saved'), 'ok'); draw(); } catch (e) { err(e); } }; });
   };
   await draw();
 }
@@ -168,4 +156,4 @@ async function auditPane(pane) {
     ${list.map((r) => h`<tr><td>${new Date(r.created_at).toLocaleString()}</td><td>${r.action}</td><td>${r.target_type || ''}</td></tr>`)}</tbody></table></div>`.toString();
 }
 
-const PANES = { analytics: analyticsPane, careers: careersPane, translations: translationsPane, codes: codesPane, deletions: deletionsPane, audit: auditPane };
+const PANES = { analytics: analyticsPane, careers: careersPane, translations: translationsPane, codes: codesPane, audit: auditPane };

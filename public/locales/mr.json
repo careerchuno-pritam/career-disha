@@ -2,8 +2,6 @@
  "nav.home": "मुख्यपृष्ठ",
  "nav.test": "चाचणी द्या",
  "nav.careers": "करिअर",
- "nav.login": "साइन इन",
- "nav.signup": "साइन अप",
  "common.back": "मागे",
  "common.next": "पुढे",
  "dim.love": "तुम्हाला काय आवडते",
@@ -21,6 +19,5 @@
  "opt.agree.5": "पूर्णपणे सहमत",
  "results.title": "तुमचे इकिगाई निकाल",
  "results.retake": "पुन्हा द्या",
- "lang.choose": "तुमची भाषा निवडा",
- "role.student": "विद्यार्थी"
+ "lang.choose": "तुमची भाषा निवडा"
 }

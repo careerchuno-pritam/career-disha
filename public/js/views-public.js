@@ -1,8 +1,8 @@
 // Public views: home, assessment, results, career library, legal pages, deletion request.
 import { t, tc, currentLanguage, errorMessage, nf } from './i18n.js';
-import { store, saveAssessment, beginAssessment, acceptPrivacy, saveCareer, unsaveCareer, mySaved, myAssessments, assessmentMatches, requestDeletion, myDeletionRequests, logGuestTest } from './api.js';
+import { store, saveAssessment, registerDevice, redeemSchoolCode, setSaved, mySaved, myAssessments, deleteAllMyData, hasDevice, logGuestTest } from './api.js';
 import { h, raw, mount, $, $$, toast, ikigaiDiagram, countUp, DIM_COLOR } from './ui.js';
-import { DIMS, computeResults, bandForStage } from './engine.js';
+import { DIMS, computeResults } from './engine.js';
 import { GRIEVANCE_EMAIL } from './config.js';
 import { dimLabels, dimLabel, careerTitle, careerSummary, categoryLabel, stageLabel, questionText, optionLabel, draft, lastResult, roadmapView, disclaimer, stageSelect, fmtDate } from './views-common.js';
 
@@ -45,24 +45,30 @@ export async function assessment(ctx) {
   const qs = store.questions;
   let d = draft.get();
   d.answers = d.answers || {};
-  d.stage = d.stage || store.profile?.edu_stage || '';
+  d.stage = d.stage || store.device?.edu_stage || '';
+  d.age = d.age || store.device?.age_band || '';
   d.i = Number.isInteger(d.i) ? d.i : -1; // -1 = intro
+  let schoolCode = '';
   const save = () => draft.set(d);
 
   const intro = () => {
     mount(root, h`<div class="view narrow section"><div class="card">
       <h1 style="font-size:1.6rem">${t('assess.title')}</h1><p>${t('assess.intro', { n: qs.length })}</p>
+      <div class="field"><label for="age">${t('auth.age_band')}</label><select id="age"><option value="">${t('common.choose')}</option>
+        <option value="under18" ${d.age === 'under18' ? raw('selected') : ''}>${t('auth.under18')}</option><option value="18plus" ${d.age === '18plus' ? raw('selected') : ''}>${t('auth.18plus')}</option></select></div>
       <div class="field"><label for="stage">${t('assess.stage_q')}</label>${stageSelect('stage', d.stage)}<span class="hint">${t('assess.stage_hint')}</span></div>
+      <div class="field" id="codebox" ${d.age === 'under18' ? '' : raw('hidden')}><label for="code">${t('assess.code_label')}</label><input id="code" autocomplete="off" maxlength="20"><span class="hint">${t('assess.code_hint')}</span></div>
       ${noticeBlock()}
       <label class="check" style="margin:14px 0"><input type="checkbox" id="ack" ${d.ack ? raw('checked') : ''}><span>${t('assess.ack')}</span></label>
-      ${!store.session ? h`<p class="small muted">${t('assess.guest_note')}</p>` : ''}
+      <p class="small muted">${t('assess.save_note')}</p>
       <button class="btn block" id="start">${d.i >= 0 ? t('assess.resume') : t('assess.start')}</button>
       <p class="err" id="err" role="alert" hidden></p></div></div>`);
+    $('#age').onchange = (e) => { $('#codebox').hidden = e.target.value !== 'under18'; };
     $('#start').onclick = () => {
-      const stage = $('#stage').value; const ack = $('#ack').checked;
+      const stage = $('#stage').value; const age = $('#age').value; const ack = $('#ack').checked;
       const err = $('#err');
-      if (!stage || !ack) { err.hidden = false; err.textContent = t(!stage ? 'assess.need_stage' : 'assess.need_ack'); return; }
-      d.stage = stage; d.ack = true; if (d.i < 0) d.i = 0; save(); question();
+      if (!age || !stage || !ack) { err.hidden = false; err.textContent = t(!age ? 'assess.need_age' : !stage ? 'assess.need_stage' : 'assess.need_ack'); return; }
+      d.stage = stage; d.age = age; d.ack = true; schoolCode = ($('#code')?.value || '').trim(); if (d.i < 0) d.i = 0; save(); question();
     };
   };
 
@@ -93,21 +99,17 @@ export async function assessment(ctx) {
     const language = currentLanguage();
     let result; let saved = false; let note = '';
     try {
-      if (store.session) {
-        const p = store.profile;
-        if (p && (!p.privacy_accepted_at || p.privacy_notice_version !== store.settings.privacy_notice_version)) await acceptPrivacy();
-        result = await saveAssessment(d.answers, language);
-        saved = true;
+      const dev = await registerDevice({ age_band: d.age, edu_stage: d.stage, language, ack: true });
+      if (d.age === 'under18' && dev.consent_status !== 'granted' && schoolCode) {
+        const r = await redeemSchoolCode(schoolCode);
+        if (!r.ok) note = 'code';
       }
+      if (d.age === '18plus' || store.device.consent_status === 'granted') { result = await saveAssessment(d.answers, language); saved = true; } else if (!note) note = 'consent';
     } catch (e) {
-      // Signed in but not allowed to save yet (e.g. guardian consent pending): keep the result on-device.
-      note = String(e?.message || '').includes('guardian_consent_required') ? 'consent' : 'error';
-      if (note === 'error') { $('#err').hidden = false; $('#err').textContent = errorMessage(e); btn.disabled = false; btn.textContent = t('assess.finish'); return; }
+      const m = String(e?.message || '');
+      note = m.includes('guardian_consent_required') ? 'consent' : m.includes('too_many_attempts') ? 'attempts' : 'error';
     }
-    if (!result) {
-      result = computeResults(qs, store.careers, d.answers);
-      if (!store.session) logGuestTest?.();
-    }
+    if (!result) { result = computeResults(qs, store.careers, d.answers); if (!hasDevice()) logGuestTest(); }
     lastResult.set({ ...result, stage: d.stage, saved, note, at: Date.now() });
     draft.clear();
     go('results');
@@ -120,28 +122,24 @@ export async function assessment(ctx) {
 export async function results(ctx) {
   const { root } = ctx;
   let r = lastResult.get();
-  if (!r && store.session) {
+  if (!r && hasDevice()) {
     const list = await myAssessments().catch(() => []);
-    if (list[0]) {
-      const a = list[0];
-      const m = await assessmentMatches(a.id);
-      r = { scores: { love: a.score_love, skills: a.score_skills, world: a.score_world, paid: a.score_paid }, strongest: a.strongest,
-        developing: DIMS.filter((x) => a[`score_${x}`] < 60), matches: m.map((x) => x.detail), stage: a.edu_stage, saved: true, assessment_id: a.id };
-    }
+    if (list[0]) { const a = list[0]; r = { scores: a.scores, strongest: a.strongest, developing: DIMS.filter((x) => a.scores[x] < 60), matches: a.matches, stage: a.edu_stage, saved: true }; }
   }
   if (!r) { go('assessment'); return; }
-  const stage = r.stage || store.profile?.edu_stage || 'class_11';
-  const saved = new Set(store.session ? (await mySaved().catch(() => [])).map((x) => x.career_id) : []);
+  const stage = r.stage || store.device?.edu_stage || 'class_11';
+  const saved = new Set(hasDevice() ? await mySaved().catch(() => []) : []);
   const sc = r.scores;
   const spread = Math.max(...DIMS.map((d) => sc[d])) - Math.min(...DIMS.map((d) => sc[d]));
   const strongest = r.strongest || DIMS.reduce((a, b) => (sc[b] > sc[a] ? b : a));
   const developing = r.developing || DIMS.filter((d) => sc[d] < 60);
+  const banner = r.saved ? h`<div class="note" style="margin-top:14px">${t('results.saved_banner')} <a href="#/my">${t('nav.my')}</a></div>`
+    : h`<div class="note warn" style="margin-top:14px">${t(`results.not_saved.${r.note || 'local'}`)} ${r.note === 'consent' || r.note === 'code' ? h`<a href="#/my">${t('consent.open')}</a>` : ''}</div>`;
 
   mount(root, h`<div class="view wrap section">
     <div class="row between"><div><h1 style="font-size:1.7rem;margin:0">${t('results.title')}</h1><p class="muted" style="margin:4px 0 0">${stageLabel(stage)}</p></div>
       <div class="row"><a class="btn ghost sm" href="#/assessment" id="retake">${t('results.retake')}</a><button class="btn soft sm" id="print">${t('results.print')}</button></div></div>
-    ${!store.session ? h`<div class="note warn" style="margin-top:14px">${t('results.guest_banner')} <a href="#/signup">${t('nav.signup')}</a></div>` : ''}
-    ${store.session && !r.saved ? h`<div class="note warn" style="margin-top:14px">${t(r.note === 'consent' ? 'results.not_saved_consent' : 'results.not_saved')} ${r.note === 'consent' ? h`<a href="#/consent">${t('consent.open')}</a>` : ''}</div>` : ''}
+    ${banner}
     <div class="grid g2" style="margin-top:18px;align-items:center">
       <div class="card center">${ikigaiDiagram(sc, dimLabels())}<p class="small muted">${t('results.diagram_note')}</p></div>
       <div class="card"><h2 style="margin-top:0">${t('results.scores')}</h2>
@@ -159,9 +157,9 @@ export async function results(ctx) {
   $$('.pct b', root).forEach((b) => countUp(b, Number(b.dataset.to)));
   $('#print').onclick = () => window.print();
   $$('[data-save]', root).forEach((b) => { b.onclick = async () => {
-    if (!store.session) { go('signup'); return; }
+    if (!hasDevice() || !r.saved) { toast(t('career.save_needs_test'), 'info'); return; }
     const id = b.dataset.save; const on = b.getAttribute('aria-pressed') === 'true';
-    try { on ? await unsaveCareer(id) : await saveCareer(id); b.setAttribute('aria-pressed', String(!on)); b.textContent = t(on ? 'career.save' : 'career.saved'); }
+    try { await setSaved(id, !on); b.setAttribute('aria-pressed', String(!on)); b.textContent = t(on ? 'career.save' : 'career.saved'); }
     catch (e) { toast(errorMessage(e), 'error'); }
   }; });
 }
@@ -204,9 +202,9 @@ export async function careers({ root, query }) {
 export async function careerDetail({ root, params }) {
   const c = store.careers.find((x) => x.slug === params[0]);
   if (!c) return notFound({ root });
-  let stage = store.profile?.edu_stage || 'class_11';
+  let stage = store.device?.edu_stage || 'class_11';
   const w = { love: c.love_w, skills: c.skills_w, world: c.world_w, paid: c.paid_w };
-  const isSaved = store.session ? (await mySaved().catch(() => [])).some((x) => x.career_id === c.id) : false;
+  const isSaved = hasDevice() ? (await mySaved().catch(() => [])).includes(c.id) : false;
   const drawRoadmap = () => { $('#rm').innerHTML = roadmapView(c, stage).toString(); };
   const list = (a) => (Array.isArray(a) ? a : []);
   mount(root, h`<div class="view wrap section"><a href="#/careers" class="small">← ${t('nav.careers')}</a>
@@ -227,9 +225,9 @@ export async function careerDetail({ root, params }) {
   drawRoadmap();
   $('#st').onchange = (e) => { stage = e.target.value || stage; drawRoadmap(); };
   $('#sv').onclick = async (e) => {
-    if (!store.session) return go('login');
+    if (!hasDevice() || store.device?.consent_status === 'pending') return toast(t('career.save_needs_test'), 'info');
     const on = e.target.getAttribute('aria-pressed') === 'true';
-    try { on ? await unsaveCareer(c.id) : await saveCareer(c.id); e.target.setAttribute('aria-pressed', String(!on)); e.target.textContent = t(on ? 'career.save' : 'career.saved'); }
+    try { await setSaved(c.id, !on); e.target.setAttribute('aria-pressed', String(!on)); e.target.textContent = t(on ? 'career.save' : 'career.saved'); }
     catch (er) { toast(errorMessage(er), 'error'); }
   };
 }
@@ -246,16 +244,13 @@ export const legal = (kind) => async ({ root }) => {
 };
 
 export async function deleteData({ root }) {
-  const reqs = store.session ? await myDeletionRequests().catch(() => []) : [];
-  mount(root, h`<div class="view narrow section"><div class="card"><h1 style="font-size:1.6rem">${t('legal.delete_request')}</h1><p>${t('delete.intro', { days: store.settings.deletion_grace_days || 30 })}</p>
-    ${store.session ? h`<div class="field"><label for="why">${t('delete.reason')}</label><textarea id="why" rows="3" maxlength="500"></textarea></div>
-      <button class="btn danger" id="go">${t('delete.submit')}</button><p class="err" id="err" hidden role="alert"></p>
-      ${reqs.length ? h`<h3>${t('delete.yours')}</h3><ul>${reqs.map((r) => h`<li>${fmtDate(r.requested_at)} · ${t(`delete.status.${r.status}`)} · ${t('delete.due')} ${fmtDate(r.due_by)}</li>`)}</ul>` : ''}`
-      : h`<p>${t('delete.signin')}</p><a class="btn" href="#/login">${t('nav.login')}</a>`}
-    ${GRIEVANCE_EMAIL ? h`<p class="small muted">${t('legal.contact')}: ${GRIEVANCE_EMAIL}</p>` : ''}</div></div>`);
+  mount(root, h`<div class="view narrow section"><div class="card"><h1 style="font-size:1.6rem">${t('legal.delete_request')}</h1><p>${t('delete.intro_anon')}</p>
+    ${hasDevice() ? h`<button class="btn danger" id="go">${t('delete.now')}</button><p class="err" id="err" hidden role="alert"></p>` : h`<p class="note">${t('delete.nothing')}</p>`}
+    <p class="small muted">${t('delete.other_devices')}</p>
+    ${GRIEVANCE_EMAIL ? h`<p class="small muted">${t('legal.contact')}: ${GRIEVANCE_EMAIL}</p>` : h`<p class="small muted">${t('legal.contact_pending')}</p>`}</div></div>`);
   $('#go')?.addEventListener('click', async () => {
     if (!confirm(t('delete.confirm'))) return;
-    try { await requestDeletion($('#why').value); toast(t('delete.done'), 'ok'); deleteData({ root }); } catch (e) { $('#err').hidden = false; $('#err').textContent = errorMessage(e); }
+    try { await deleteAllMyData(); lastResult.clear(); draft.clear(); toast(t('delete.done_now'), 'ok'); deleteData({ root }); } catch (e) { $('#err').hidden = false; $('#err').textContent = errorMessage(e); }
   });
 }
 

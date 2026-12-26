@@ -2,8 +2,6 @@
  "nav.home": "ہوم",
  "nav.test": "ٹیسٹ دیں",
  "nav.careers": "کیریئر",
- "nav.login": "سائن اِن",
- "nav.signup": "سائن اَپ",
  "common.back": "پیچھے",
  "common.next": "آگے",
  "dim.love": "جو آپ کو پسند ہے",
@@ -21,6 +19,5 @@
  "opt.agree.5": "مکمل متفق",
  "results.title": "آپ کے اکیگائی نتائج",
  "results.retake": "دوبارہ دیں",
- "lang.choose": "اپنی زبان منتخب کریں",
- "role.student": "طالب علم"
+ "lang.choose": "اپنی زبان منتخب کریں"
 }

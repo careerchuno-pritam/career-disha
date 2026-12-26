@@ -2,8 +2,6 @@
  "nav.home": "హోమ్",
  "nav.test": "పరీక్ష రాయండి",
  "nav.careers": "కెరీర్లు",
- "nav.login": "సైన్ ఇన్",
- "nav.signup": "సైన్ అప్",
  "common.back": "వెనుకకు",
  "common.next": "తర్వాత",
  "dim.love": "మీరు ఇష్టపడేది",
@@ -21,6 +19,5 @@
  "opt.agree.5": "పూర్తిగా అంగీకరిస్తాను",
  "results.title": "మీ ఇకిగాయ్ ఫలితాలు",
  "results.retake": "మళ్లీ రాయండి",
- "lang.choose": "మీ భాషను ఎంచుకోండి",
- "role.student": "విద్యార్థి"
+ "lang.choose": "మీ భాషను ఎంచుకోండి"
 }

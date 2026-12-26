@@ -2,8 +2,6 @@
  "nav.home": "ಮುಖಪುಟ",
  "nav.test": "ಪರೀಕ್ಷೆ ಬರೆಯಿರಿ",
  "nav.careers": "ವೃತ್ತಿಗಳು",
- "nav.login": "ಸೈನ್ ಇನ್",
- "nav.signup": "ಸೈನ್ ಅಪ್",
  "common.back": "ಹಿಂದೆ",
  "common.next": "ಮುಂದೆ",
  "dim.love": "ನೀವು ಇಷ್ಟಪಡುವುದು",
@@ -21,6 +19,5 @@
  "opt.agree.5": "ಸಂಪೂರ್ಣ ಒಪ್ಪುತ್ತೇನೆ",
  "results.title": "ನಿಮ್ಮ ಇಕಿಗೈ ಫಲಿತಾಂಶಗಳು",
  "results.retake": "ಮತ್ತೆ ಬರೆಯಿರಿ",
- "lang.choose": "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆರಿಸಿ",
- "role.student": "ವಿದ್ಯಾರ್ಥಿ"
+ "lang.choose": "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆರಿಸಿ"
 }

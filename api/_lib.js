@@ -43,3 +43,14 @@ export async function readBody(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   try { return JSON.parse(req.body || '{}'); } catch { return {}; }
 }
+
+export async function rest(method, path, body, prefer) {
+  const k = serviceKey();
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method, headers: { apikey: k, Authorization: `Bearer ${k}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`rest_failed:${res.status}`);
+  return text ? JSON.parse(text) : null;
+}

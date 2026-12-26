@@ -2,8 +2,6 @@
  "nav.home": "હોમ",
  "nav.test": "ટેસ્ટ આપો",
  "nav.careers": "કારકિર્દી",
- "nav.login": "સાઇન ઇન",
- "nav.signup": "સાઇન અપ",
  "common.back": "પાછળ",
  "common.next": "આગળ",
  "dim.love": "તમને શું ગમે છે",
@@ -21,6 +19,5 @@
  "opt.agree.5": "સંપૂર્ણ સહમત",
  "results.title": "તમારા ઇકિગાઈ પરિણામ",
  "results.retake": "ફરી આપો",
- "lang.choose": "તમારી ભાષા પસંદ કરો",
- "role.student": "વિદ્યાર્થી"
+ "lang.choose": "તમારી ભાષા પસંદ કરો"
 }

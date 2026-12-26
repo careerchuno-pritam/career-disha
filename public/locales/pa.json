@@ -2,8 +2,6 @@
  "nav.home": "ਮੁੱਖ ਪੰਨਾ",
  "nav.test": "ਟੈਸਟ ਦਿਓ",
  "nav.careers": "ਕਰੀਅਰ",
- "nav.login": "ਸਾਈਨ ਇਨ",
- "nav.signup": "ਸਾਈਨ ਅੱਪ",
  "common.back": "ਪਿੱਛੇ",
  "common.next": "ਅੱਗੇ",
  "dim.love": "ਜੋ ਤੁਹਾਨੂੰ ਪਸੰਦ ਹੈ",
@@ -21,6 +19,5 @@
  "opt.agree.5": "ਪੂਰੀ ਤਰ੍ਹਾਂ ਸਹਿਮਤ",
  "results.title": "ਤੁਹਾਡੇ ਇਕੀਗਾਈ ਨਤੀਜੇ",
  "results.retake": "ਦੁਬਾਰਾ ਦਿਓ",
- "lang.choose": "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ",
- "role.student": "ਵਿਦਿਆਰਥੀ"
+ "lang.choose": "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ"
 }

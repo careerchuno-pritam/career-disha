@@ -112,14 +112,9 @@ export function nf(n, opts) {
 /** Localised error messages for the database error codes. */
 export function errorMessage(err) {
   const m = String(err?.message || err || '');
-  const known = ['guardian_consent_required', 'privacy_notice_required', 'deletion_pending', 'too_many_attempts',
-    'invalid_answers', 'not_authenticated', 'not_allowed'];
+  const known = ['guardian_consent_required', 'privacy_notice_required', 'too_many_attempts', 'invalid_answers', 'not_allowed'];
   const hit = known.find((k) => m.includes(k));
   if (hit) return t(`err.${hit}`);
-  if (/Invalid login credentials/i.test(m)) return t('err.invalid_login');
-  if (/already registered|already been registered/i.test(m)) return t('err.already_registered');
-  if (/Password should be at least/i.test(m)) return t('err.weak_password');
   if (/rate limit|too many/i.test(m)) return t('err.rate_limit');
-  if (/email.*invalid|invalid.*email/i.test(m)) return t('err.invalid_email');
   return t('err.generic');
 }

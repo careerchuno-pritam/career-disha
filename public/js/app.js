@@ -1,10 +1,10 @@
-// Shell, router and boot. Views live in views-*.js and receive a small context object.
-import { t, LANGS, setLanguage, currentLanguage, initialLanguage, isDraft, onLanguageChange, errorMessage } from './i18n.js';
-import { store, sb, loadStatic, loadOverrides, refreshSession, updateProfile, acceptPrivacy, signOut } from './api.js';
+// Shell, router and boot. No accounts: results are saved anonymously per device. Views live in views-*.js.
+import { t, LANGS, setLanguage, currentLanguage, initialLanguage, errorMessage } from './i18n.js';
+import { store, loadStatic, loadOverrides, loadDeviceCache, registerDevice } from './api.js';
 import { h, raw, mount, $, $$, toast, initTooltips } from './ui.js';
 import { BRAND } from './config.js';
 import * as pub from './views-public.js';
-import * as acct from './views-account.js';
+import * as my from './views-my.js';
 import * as adm from './views-admin.js';
 
 const root = () => $('#app');
@@ -12,7 +12,7 @@ const ICON = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg>',
   test: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   careers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
-  me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
   globe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
 };
 const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#3F35C8"/><g fill-opacity=".72"><circle cx="32" cy="22" r="13" fill="#E5527A"/><circle cx="22" cy="32" r="13" fill="#3B6FE0"/><circle cx="42" cy="32" r="13" fill="#2E9E6B"/><circle cx="32" cy="42" r="13" fill="#F5B73B"/></g></svg>';
@@ -20,10 +20,8 @@ const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" heigh
 const ROUTES = {
   '': pub.home, assessment: pub.assessment, results: pub.results, careers: pub.careers, career: pub.careerDetail,
   privacy: pub.legal('privacy'), terms: pub.legal('terms'), 'guardian-info': pub.legal('guardian'), 'delete-data': pub.deleteData,
-  login: acct.login, signup: acct.signup, forgot: acct.forgot, reset: acct.reset, onboarding: acct.onboarding,
-  consent: acct.consent, dashboard: acct.dashboard, profile: acct.profile, shared: acct.shared, admin: adm.admin,
+  my: my.myResults, admin: adm.admin,
 };
-const PROTECTED = new Set(['dashboard', 'profile', 'shared', 'consent', 'admin', 'onboarding']);
 
 export function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -35,51 +33,46 @@ export const go = (path) => { location.hash = `#/${path}`; };
 
 let navToken = 0;
 export async function renderRoute() {
-  const my = ++navToken;
+  const my_ = ++navToken;
   const r = parseHash();
-  const view = ROUTES[r.name] || pub.notFound;
-  if (PROTECTED.has(r.name) && !store.session) {
-    try { sessionStorage.setItem('cd_return', location.hash); } catch { /* ignore */ }
-    return go('login');
+  // Secret admin link: #/admin/<token>. The token moves into this tab's memory and out of the address bar.
+  if (r.name === 'admin' && r.rest[0]) {
+    store.admin = decodeURIComponent(r.rest[0]);
+    try { sessionStorage.setItem('cd_admin', store.admin); } catch { /* ignore */ }
+    history.replaceState(null, '', `${location.pathname}#/admin`);
+    r.rest = [];
   }
-  if (r.name === 'admin' && !store.isAdmin) return mount(root(), pub.noAccess());
-  // A minor without guardian consent cannot reach screens that process personal data.
+  if (r.name === 'admin' && !store.admin) { try { store.admin = sessionStorage.getItem('cd_admin'); } catch { /* ignore */ } }
+  const view = ROUTES[r.name] || pub.notFound;
   document.title = `${t('brand.name')} | ${t(`title.${(r.name || 'home').replace('-', '_')}`)}`;
   highlightNav(r.name);
-  const ctx = { root: root(), go, params: r.rest, query: r.query, rerender: renderRoute, shell: renderShell, isCurrent: () => my === navToken };
+  const ctx = { root: root(), go, params: r.rest, query: r.query, rerender: renderRoute, shell: renderShell, isCurrent: () => my_ === navToken };
   root().innerHTML = '<div class="loader"><div class="spin" role="status"></div></div>';
-  try {
-    await view(ctx);
-  } catch (e) {
+  try { await view(ctx); } catch (e) {
     console.error(e);
-    if (my === navToken) mount(root(), h`<div class="narrow section"><div class="note bad">${errorMessage(e)}</div></div>`);
+    if (my_ === navToken) mount(root(), h`<div class="narrow section"><div class="note bad">${errorMessage(e)}</div></div>`);
   }
-  if (my === navToken) { window.scrollTo({ top: 0 }); root().focus?.(); }
+  if (my_ === navToken) { window.scrollTo({ top: 0 }); root().focus?.(); }
 }
 
 function highlightNav(name) {
-  const map = { '': 'home', assessment: 'test', results: 'test', careers: 'careers', career: 'careers', dashboard: 'me', profile: 'me', login: 'me', signup: 'me', consent: 'me', shared: 'me', admin: 'me' };
+  const map = { '': 'home', assessment: 'test', results: 'test', careers: 'careers', career: 'careers', my: 'me', 'delete-data': 'me' };
   $$('[data-nav]').forEach((a) => { if (a.dataset.nav === (map[name] || '')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 
 export function renderShell() {
-  const p = store.profile;
   const lang = LANGS.find((l) => l.code === currentLanguage());
   const testing = store.settings.testing_mode === true || store.settings.testing_mode === 'true';
-  const meHref = store.session ? '#/dashboard' : '#/login';
   mount($('#shell'), h`
     ${testing ? h`<div class="banner"><div class="wrap"><span aria-hidden="true">🧪</span><span>${t('banner.testing')}</span></div></div>` : ''}
     <header class="topbar"><div class="wrap">
       <a class="brand" href="#/">${raw(LOGO)}<span>${t('brand.name')}<small>${t('brand.with')} ${BRAND.partner}</small></span></a>
       <nav class="nav" aria-label="Main">
         <a href="#/" data-nav="home">${t('nav.home')}</a><a href="#/assessment" data-nav="test">${t('nav.test')}</a>
-        <a href="#/careers" data-nav="careers">${t('nav.careers')}</a><a href="${meHref}" data-nav="me">${store.session ? t('nav.dashboard') : t('nav.login')}</a>
-        ${store.isAdmin ? h`<a href="#/admin">${t('nav.admin')}</a>` : ''}
-        ${store.profile && store.profile.role !== 'student' ? h`<a href="#/shared">${t('nav.shared')}</a>` : ''}
+        <a href="#/careers" data-nav="careers">${t('nav.careers')}</a><a href="#/my" data-nav="me">${t('nav.my')}</a>
       </nav>
       <span class="spacer"></span>
       <button class="lang-btn" id="lang-btn" aria-haspopup="dialog">${raw(ICON.globe)}<span>${lang.native}</span></button>
-      ${store.session ? h`<button class="btn sm ghost" id="logout">${t('nav.logout')}</button>` : h`<a class="btn sm" href="#/signup">${t('nav.signup')}</a>`}
     </div></header>
     <main id="app" tabindex="-1"></main>
     <footer class="site"><div class="wrap">
@@ -89,10 +82,9 @@ export function renderShell() {
     </div></footer>
     <nav class="tabbar" aria-label="Main">
       <a href="#/" data-nav="home">${raw(ICON.home)}${t('nav.home')}</a><a href="#/assessment" data-nav="test">${raw(ICON.test)}${t('nav.test_short')}</a>
-      <a href="#/careers" data-nav="careers">${raw(ICON.careers)}${t('nav.careers')}</a><a href="${meHref}" data-nav="me">${raw(ICON.me)}${store.session ? t('nav.me') : t('nav.login')}</a>
+      <a href="#/careers" data-nav="careers">${raw(ICON.careers)}${t('nav.careers')}</a><a href="#/my" data-nav="me">${raw(ICON.me)}${t('nav.my_short')}</a>
     </nav>`);
   $('#lang-btn').addEventListener('click', openLanguagePicker);
-  $('#logout')?.addEventListener('click', async () => { await signOut(); renderShell(); go(''); toast(t('toast.signed_out'), 'ok'); });
   highlightNav(parseHash().name);
 }
 
@@ -111,48 +103,27 @@ function openLanguagePicker() {
 export async function changeLanguage(code) {
   const overrides = await loadOverrides(code).catch(() => ({}));
   await setLanguage(code, overrides);
-  if (store.session && store.profile && store.profile.language !== code) { updateProfile({ language: code }).catch(() => {}); }
+  // keep the saved device language in step, if this device is registered
+  if (store.device) registerDevice({ age_band: store.device.age_band, edu_stage: store.device.edu_stage, language: code, ack: false }).catch(() => {});
   renderShell();
-  await renderRoute(); // assessment progress lives in memory + sessionStorage, so it survives this re-render
+  await renderRoute(); // assessment progress lives in sessionStorage, so it survives this re-render
 }
 
 async function boot() {
   initTooltips();
   mount($('#shell'), h`<div class="loader"><div class="spin" role="status"></div></div>`);
-  const pre = initialLanguage(null);
-  await setLanguage(pre, {});
-  try {
-    await loadStatic();
-    await refreshSession();
-  } catch (e) {
+  await setLanguage(initialLanguage(null), {});
+  try { await loadStatic(); } catch (e) {
     console.error(e);
     mount($('#shell'), h`<div class="narrow section"><div class="card center"><h2>${t('err.load_title')}</h2><p>${t('err.load_body')}</p><button class="btn" id="retry">${t('common.retry')}</button></div></div>`);
     $('#retry').onclick = () => location.reload();
     return;
   }
-  const lang = initialLanguage(store.profile?.language);
+  const dev = loadDeviceCache();
+  const lang = initialLanguage(dev?.language);
   await setLanguage(lang, await loadOverrides(lang).catch(() => ({})));
-  // Privacy notice acknowledged during sign-up becomes effective on the first signed-in session.
-  try {
-    if (store.profile && !store.profile.privacy_accepted_at && localStorage.getItem('cd_accept') === '1') {
-      await acceptPrivacy(); localStorage.removeItem('cd_accept');
-    }
-  } catch { /* ignore */ }
   renderShell();
   window.addEventListener('hashchange', renderRoute);
-  onLanguageChange(() => {});
-  sb.auth.onAuthStateChange(async (event) => {
-    if (event === 'TOKEN_REFRESHED') return;
-    if (event === 'PASSWORD_RECOVERY') { await refreshSession(); renderShell(); return go('reset'); }
-    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
-      await refreshSession(); renderShell();
-      if (event === 'SIGNED_IN' && ['login', 'signup'].includes(parseHash().name)) {
-        let back = '#/dashboard';
-        try { back = sessionStorage.getItem('cd_return') || back; sessionStorage.removeItem('cd_return'); } catch { /* ignore */ }
-        location.hash = back;
-      } else if (event === 'SIGNED_OUT') { /* leave the user where they are */ }
-    }
-  });
   await renderRoute();
 }
 boot();
